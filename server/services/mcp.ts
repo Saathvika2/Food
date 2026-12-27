@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { extractBearerToken, verifyToken } from './auth.ts';
@@ -317,25 +318,18 @@ export async function handleMcpHttpRequest(req: Request, res: Response): Promise
   }
 }
 
-// Loopback authenticated MCP client so Genie uses the exact same Streamable HTTP /mcp endpoint!
+// Authenticated MCP client so Genie uses the exact same MCP server and tool schemas!
+// Uses Streamable HTTP loopback on long-running Node servers, and official InMemoryTransport
+// on serverless runtimes (e.g. Vercel) where no loopback TCP listener exists.
 export async function callMcpToolWithToken(
   token: string,
   toolName: string,
   args: Record<string, unknown>,
   port = Number(process.env.PORT || '3000')
 ): Promise<{ ok: boolean; data: Record<string, unknown> }> {
-  const endpointUrl = new URL(`http://127.0.0.1:${port}/mcp`);
-  const transport = new StreamableHTTPClientTransport(endpointUrl, {
-    requestInit: {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    },
-  });
-  const client = new Client({ name: 'genie-web-agent', version: '1.0.0' });
-  try {
-    await client.connect(transport);
-    const result = await client.callTool({ name: toolName, arguments: args });
+  const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+
+  const parseToolResult = (result: Awaited<ReturnType<Client['callTool']>>) => {
     const textPart = Array.isArray(result.content)
       ? result.content.find((c): c is { type: 'text'; text: string } => c.type === 'text')
       : undefined;
@@ -348,6 +342,41 @@ export async function callMcpToolWithToken(
       }
     }
     return { ok: !result.isError && parsed.ok !== false, data: parsed };
+  };
+
+  if (isServerless) {
+    const payload = verifyToken(token);
+    if (!db.getUserById(payload.sub)) {
+      throw new CommerceError(401, 'USER_NOT_FOUND', 'Unauthorized: user not found.');
+    }
+    const mcpServer = createTwiggyMcpServer(payload.sub);
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'genie-web-agent', version: '1.0.0' });
+    try {
+      await Promise.all([mcpServer.connect(serverTransport), client.connect(clientTransport)]);
+      const result = await client.callTool({ name: toolName, arguments: args });
+      return parseToolResult(result);
+    } finally {
+      await client.close().catch(() => undefined);
+      await mcpServer.close().catch(() => undefined);
+      await clientTransport.close().catch(() => undefined);
+      await serverTransport.close().catch(() => undefined);
+    }
+  }
+
+  const endpointUrl = new URL(`http://127.0.0.1:${port}/mcp`);
+  const transport = new StreamableHTTPClientTransport(endpointUrl, {
+    requestInit: {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  });
+  const client = new Client({ name: 'genie-web-agent', version: '1.0.0' });
+  try {
+    await client.connect(transport);
+    const result = await client.callTool({ name: toolName, arguments: args });
+    return parseToolResult(result);
   } finally {
     await client.close().catch(() => undefined);
     await transport.close().catch(() => undefined);

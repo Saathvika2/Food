@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { EventEmitter } from 'events';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import type {
   CartItemRecord,
@@ -36,7 +37,10 @@ function resolveDataDir(): string {
 }
 
 const DATA_DIR = resolveDataDir();
-const STATE_FILE = path.resolve(DATA_DIR, 'runtime_db.json');
+const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const STATE_FILE = IS_SERVERLESS
+  ? path.resolve(os.tmpdir(), 'twiggy_runtime_db.json')
+  : path.resolve(DATA_DIR, 'runtime_db.json');
 
 interface RuntimeState {
   users: Record<string, UserRecord>;
@@ -146,7 +150,7 @@ class TwiggyDatabase {
 
   persistNow(): void {
     try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
       const tmpPath = `${STATE_FILE}.tmp`;
       fs.writeFileSync(tmpPath, JSON.stringify(this.state), 'utf-8');
       fs.renameSync(tmpPath, STATE_FILE);
