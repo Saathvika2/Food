@@ -1,0 +1,146 @@
+// Prisma schema for PostgreSQL deployment of Twiggy + Genie.
+// Runtime in AI Studio uses the durable server-side repository in server/services/db.ts
+// with identical relational semantics and ID preservation (R001-R120, D0001-D3000).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Diet {
+  veg
+  nonveg
+  jain
+  eggetarian
+}
+
+enum VegType {
+  veg
+  egg
+  nonveg
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+model User {
+  id              String         @id @default(cuid())
+  email           String         @unique
+  passwordHash    String
+  displayName     String
+  diet            Diet           @default(veg)
+  allergens       String[]       @default([])
+  city            String         @default("Bengaluru")
+  budget          Int            @default(500)
+  deliveryAddress String
+  deliveryLat     Float
+  deliveryLng     Float
+  isEval          Boolean        @default(false)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  cart            CartItem[]
+  orders          Order[]
+  confirmations   Confirmation[]
+}
+
+model Restaurant {
+  id          String   @id // Preserved IDs: R001..R120
+  name        String
+  city        String
+  cuisine     String
+  description String
+  lat         Float
+  lng         Float
+  rating      Float
+  openHours   String
+  isOpen      Boolean
+  priceBand   Int
+  dishes      Dish[]
+  orders      Order[]
+
+  @@index([city, isOpen])
+  @@index([cuisine])
+}
+
+model Dish {
+  id           String     @id // Preserved IDs: D0001..D3000
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name         String
+  vegType      VegType
+  jainFriendly Boolean    @default(false)
+  spiceLevel   Int
+  allergens    String[]   @default([])
+  price        Int
+  prepMinutes  Int
+  rating       Float
+  cartItems    CartItem[]
+
+  @@index([restaurantId])
+  @@index([vegType, jainFriendly])
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dishId    String
+  dish      Dish     @relation(fields: [dishId], references: [id], onDelete: Cascade)
+  quantity  Int
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, dishId])
+}
+
+model Confirmation {
+  id                           String   @id // conf_<uuid>
+  userId                       String
+  user                         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cartHash                     String
+  restaurantId                 String
+  subtotal                     Int
+  deliveryFee                  Int
+  tax                          Int
+  total                        Int
+  etaMinutes                   Int
+  requiresHighValueConfirm     Boolean  @default(false)
+  expiresAt                    DateTime
+  used                         Boolean  @default(false)
+  invalidated                  Boolean  @default(false)
+  createdAt                    DateTime @default(now())
+
+  @@index([userId, used, invalidated])
+}
+
+model Order {
+  id              String      @id // ORD-<short>
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurantId    String
+  restaurant      Restaurant  @relation(fields: [restaurantId], references: [id])
+  restaurantName  String
+  confirmationId  String      @unique
+  itemsJson       Json
+  subtotal        Int
+  deliveryFee     Int
+  tax             Int
+  total           Int
+  etaMinutes      Int
+  deliveryAddress String
+  status          OrderStatus @default(PLACED)
+  statusHistory   Json
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@index([userId, createdAt])
+}

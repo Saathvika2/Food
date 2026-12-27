@@ -1,0 +1,110 @@
+{
+  "entities": {
+    "UserPreference": {
+      "title": "UserPreference",
+      "description": "Dietary preferences, allergen exclusions, city, and budget synced for a signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated user UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "diet": {
+          "type": "string",
+          "enum": ["veg", "nonveg", "jain", "eggetarian"]
+        },
+        "allergens": {
+          "type": "array",
+          "description": "List of allergen strings (max 10)"
+        },
+        "city": {
+          "type": "string",
+          "enum": ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]
+        },
+        "budget": {
+          "type": "number"
+        },
+        "deliveryAddress": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "displayName", "diet", "allergens", "city", "budget", "createdAt", "updatedAt"]
+    },
+    "SavedOrder": {
+      "title": "SavedOrder",
+      "description": "Snapshot of a placed Twiggy order owned by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "restaurantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "restaurantName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"]
+        },
+        "total": {
+          "type": "number"
+        },
+        "etaMinutes": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "orderId", "restaurantId", "restaurantName", "status", "total", "etaMinutes", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreference" },
+      "description": "Private user dietary preferences and delivery settings isolated by owner UID."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/SavedOrder" },
+      "description": "Private order history snapshots synced for the authenticated user."
+    }
+  }
+}
