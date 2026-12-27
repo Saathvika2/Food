@@ -30,7 +30,7 @@ import {
 } from './services/commerce.ts';
 import { db, orderEvents } from './services/db.ts';
 import { CITY_COORDINATES, normalizeAllergenList, normalizeDiet } from './services/guardrails.ts';
-import { runGenieTurn } from './services/genie.ts';
+import { resolveGeminiApiKey, runGenieTurn } from './services/genie.ts';
 import { handleMcpHttpRequest } from './services/mcp.ts';
 import type { City, OrderRecord } from './types.ts';
 
@@ -91,7 +91,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
     service: 'twiggy-genie',
     dataset: db.getDatasetStats(),
     mcp_endpoint: '/mcp',
-    gemini_configured: Boolean(process.env.GEMINI_API_KEY),
+    gemini_configured: Boolean(resolveGeminiApiKey()),
   });
 });
 

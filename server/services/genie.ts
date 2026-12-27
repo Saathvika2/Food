@@ -6,13 +6,31 @@ import { buildCartView, removeCartItemForUser, updateCartItemForUser } from './c
 import { GENIE_MCP_TOOL_DECLARATIONS, callMcpToolWithToken } from './mcp.ts';
 
 let sharedAiClient: GoogleGenAI | null = null;
+let cachedApiKey: string | null = null;
 
-function getAiClient(): GoogleGenAI {
-  if (!sharedAiClient) {
+export function resolveGeminiApiKey(): string | null {
+  const candidates = [
+    process.env.GEMINI_API_KEY,
+    process.env.GOOGLE_GENAI_API_KEY,
+    process.env.GOOGLE_API_KEY,
+  ];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const cleaned = raw.trim().replace(/^["']|["']$/g, '').trim();
+    if (cleaned && cleaned !== 'MY_GEMINI_API_KEY') {
+      return cleaned;
+    }
+  }
+  return null;
+}
+
+function getAiClient(apiKey: string): GoogleGenAI {
+  if (!sharedAiClient || cachedApiKey !== apiKey) {
     sharedAiClient = new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
+      apiKey,
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     });
+    cachedApiKey = apiKey;
   }
   return sharedAiClient;
 }
@@ -170,11 +188,13 @@ export async function runGenieTurn(options: {
   const start = Date.now();
   const { user, token, message, port, callbacks } = options;
   const persist = options.persistHistory !== false;
-  const ai = getAiClient();
-
-  if (!process.env.GEMINI_API_KEY) {
-    throw new Error('GEMINI_API_KEY is not configured on the server.');
+  const apiKey = resolveGeminiApiKey();
+  if (!apiKey) {
+    throw new Error(
+      'GEMINI_API_KEY is missing on this server. Add GEMINI_API_KEY in your Vercel Project Settings → Environment Variables (Production & Preview) and redeploy.'
+    );
   }
+  const ai = getAiClient(apiKey);
 
   const history = options.history ?? db.getConversation(user.id);
   const systemInstruction = buildSystemInstruction(user);
