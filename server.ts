@@ -40,21 +40,27 @@ const PORT = Number(process.env.PORT || '3000');
 const app = express();
 app.set('trust proxy', 1);
 
-// Strict CORS configuration (no wildcard origin with credentials on authenticated endpoints)
+// Strict CORS configuration (allows same-origin deployed hosts, localhost, .run.app, and APP_URL)
 app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin) return callback(null, true); // curl, MCP clients, server-to-server
-      const allowed =
-        origin.startsWith('http://localhost') ||
-        origin.startsWith('http://127.0.0.1') ||
-        origin.endsWith('.run.app') ||
-        (process.env.APP_URL && origin === process.env.APP_URL);
-      return callback(null, Boolean(allowed));
-    },
-    allowedHeaders: ['Content-Type', 'Authorization', 'Mcp-Session-Id', 'Accept'],
-    exposedHeaders: ['Mcp-Session-Id'],
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  cors((req, callback) => {
+    const origin = req.headers.origin;
+    if (!origin) {
+      return callback(null, { origin: true });
+    }
+    const host = req.get('x-forwarded-host') || req.get('host') || '';
+    const sameHost = Boolean(host) && (origin === `https://${host}` || origin === `http://${host}`);
+    const allowed =
+      sameHost ||
+      origin.startsWith('http://localhost') ||
+      origin.startsWith('http://127.0.0.1') ||
+      origin.endsWith('.run.app') ||
+      Boolean(process.env.APP_URL && origin === process.env.APP_URL);
+    return callback(null, {
+      origin: allowed,
+      allowedHeaders: ['Content-Type', 'Authorization', 'Mcp-Session-Id', 'Accept'],
+      exposedHeaders: ['Mcp-Session-Id'],
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    });
   })
 );
 

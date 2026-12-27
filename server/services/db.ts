@@ -19,7 +19,23 @@ import type {
 import { CITY_COORDINATES, normalizeAllergenList, normalizeDiet } from './guardrails.ts';
 import { hashPassword } from './auth.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+import { fileURLToPath } from 'url';
+
+const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
+function resolveDataDir(): string {
+  const candidates = [
+    path.resolve(process.cwd(), 'data'),
+    path.resolve(MODULE_DIR, '../../data'),
+    path.resolve(MODULE_DIR, '../data'),
+    path.resolve(MODULE_DIR, './data'),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'restaurants.json'))) return dir;
+  }
+  return path.resolve(process.cwd(), 'data');
+}
+
+const DATA_DIR = resolveDataDir();
 const STATE_FILE = path.resolve(DATA_DIR, 'runtime_db.json');
 
 interface RuntimeState {

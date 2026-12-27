@@ -5,13 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build",
-    "start": "tsx server.ts",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/server.mjs",
+    "start": "node dist-server/server.mjs",
     "preview": "vite preview",
     "seed": "tsx scripts/seed.ts",
     "test:mcp": "tsx scripts/test-mcp.ts",
     "eval": "tsx scripts/eval.ts",
-    "clean": "rm -rf dist server.js",
+    "clean": "rm -rf dist dist-server server.js",
     "lint": "tsc --noEmit"
   },
   "dependencies": {

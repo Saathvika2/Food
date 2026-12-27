@@ -80,6 +80,8 @@ function TwiggyApp() {
     setCartError(null);
   }, []);
 
+  const [sessionError, setSessionError] = useState<string | null>(null);
+
   const createEvalSession = useCallback(
     async (preset: {
       diet: Diet;
@@ -93,8 +95,12 @@ function TwiggyApp() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(preset),
       });
-      if (!res.ok) throw new Error('Could not initialize session.');
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        throw new Error(`Could not start a session with the server (HTTP ${res.status}${text ? `: ${text.slice(0, 120)}` : ''}).`);
+      }
       const data = await res.json();
+      setSessionError(null);
       setToken(data.token);
       setUser(data.user);
       await hydrateSession(data.token);
@@ -112,6 +118,7 @@ function TwiggyApp() {
       display_name: 'Twiggy Diner',
     }).catch((err) => {
       console.error('Session bootstrap error:', err);
+      setSessionError(err instanceof Error ? err.message : 'Unable to connect to the server.');
     });
   }, [createEvalSession]);
 
@@ -382,7 +389,10 @@ function TwiggyApp() {
             display_name: user?.display_name ?? 'Twiggy Diner',
           }),
         });
-        if (!created.ok) throw new Error('Could not start a session with the server.');
+        if (!created.ok) {
+          const errText = await created.text().catch(() => '');
+          throw new Error(`Could not start a session with the server (HTTP ${created.status}${errText ? `: ${errText.slice(0, 120)}` : ''}).`);
+        }
         const sessionData = await created.json();
         activeToken = sessionData.token as string;
         setToken(activeToken);
@@ -612,6 +622,30 @@ function TwiggyApp() {
         cartCount={cart?.item_count ?? 0}
         onOpenCart={() => setMobileCartOpen(true)}
       />
+
+      {sessionError && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-4 text-xs text-amber-950">
+          <span>{sessionError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setSessionError(null);
+              createEvalSession({
+                diet: user?.diet ?? 'veg',
+                allergens: user?.allergens ?? ['peanut'],
+                city: user?.city ?? 'Bengaluru',
+                budget: user?.budget ?? 500,
+                display_name: user?.display_name ?? 'Twiggy Diner',
+              }).catch((err) => {
+                setSessionError(err instanceof Error ? err.message : 'Unable to connect to the server.');
+              });
+            }}
+            className="font-semibold text-emerald-900 hover:underline whitespace-nowrap shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       <div className="flex-1 flex min-h-0">
         <main className="flex-1 min-w-0">
